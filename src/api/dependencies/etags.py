@@ -40,4 +40,3 @@ def if_modified_response(if_none_match: Annotated[str | None, Header()] = None) 
     return partial(etag_cache_control, etag=if_none_match)
 
 IfModifiedResponse = Annotated[ResponseWrapper, Depends(if_modified_response)]
-
