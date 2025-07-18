@@ -1,0 +1,20 @@
+{%- extends "layouts/base.tmpl" %}
+{%- import "components/table.tmpl" as table %}
+{%- import "components/header.tmpl" as header %}
+{%- import "layouts/container.tmpl" as container %}
+
+{% block header -%}
+    {{header.header()}}
+{%- endblock %}
+
+{% block content -%}
+    {% call container.default_container() %}
+        {{table.stock_table_()}}
+    {% endcall %}
+{%- endblock %}
+
+
+<!--
+    <div class="mx-auto">
+    </div>
+-->

@@ -1,0 +1,6 @@
+
+{% macro default_container(class='') -%}
+<div class="container py-16 mx-auto {{class}}">
+    {{caller()}}
+</div>
+{%- endmacro %}

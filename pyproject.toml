@@ -1,0 +1,19 @@
+[project]
+name = "stock-accounting"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi[standard]>=0.116.1",
+    "jinja2>=3.1.6",
+]
+
+[tool.pyrefly]
+search_path = ["./"]
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4.2.0",
+]
+
