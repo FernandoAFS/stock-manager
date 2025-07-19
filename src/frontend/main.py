@@ -11,6 +11,10 @@ def default_environment_factory():
 
 @dataclass(frozen=True)
 class PagesRender:
+    """
+    Class that encapsulates all pages
+    """
+
     env: Environment
 
     def render_env(self, **kwargs) -> dict:
@@ -29,7 +33,15 @@ class PagesRender:
 
 @dataclass(frozen=True)
 class ComponentsRender:
+    """
+    Class that encapsulates all sub-page components
+    """
+
     env: Environment
+
+    "Useful to test components when called from outside a HTMX context"
+    include_base_layout: bool = False
+
     ...
 
 
@@ -38,6 +50,6 @@ def pages_factory() -> PagesRender:
     return PagesRender(env=env)
 
 
-def components_factory() -> ComponentsRender:
+def components_factory(include_layout: bool) -> ComponentsRender:
     env = default_environment_factory()
-    return ComponentsRender(env=env, components=True)
+    return ComponentsRender(env=env, include_base_layout=include_layout)

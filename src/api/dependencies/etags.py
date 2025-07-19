@@ -36,7 +36,11 @@ def etag_cache_control(body: str, etag: str | None = None) -> HTMLResponse:
 
 ResponseWrapper = Callable[[str], HTMLResponse]
 
-def if_modified_response(if_none_match: Annotated[str | None, Header()] = None) -> ResponseWrapper:
+
+def if_modified_response(
+    if_none_match: Annotated[str | None, Header()] = None,
+) -> ResponseWrapper:
     return partial(etag_cache_control, etag=if_none_match)
+
 
 IfModifiedResponse = Annotated[ResponseWrapper, Depends(if_modified_response)]

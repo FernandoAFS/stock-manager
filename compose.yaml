@@ -1,0 +1,31 @@
+
+services:
+
+  postgres:
+    image: docker.io/postgres
+    ports:
+      - 5432:5432
+    env_file:
+      - .env
+    volumes:
+      - ./container_volumes/postgres_data:/var/lib/postgresql/data
+      #- postgres/entrypoints:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: pg_isready -U postgres -d postgres
+      interval: 3s
+      timeout: 3s
+      retries: 3
+
+  pgadmin:
+    image: dpage/pgadmin4
+    ports:
+      - 15433:80
+    env_file:
+      - .env
+    depends_on:
+      - postgres
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin/
+
+volumes:
+  pgadmin-data:
