@@ -138,14 +138,6 @@ ALTER TABLE ONLY public.partner_config
 
 
 --
--- Name: partner_config partner_config_valid_from_company_fund_partner_key; Type: CONSTRAINT; Schema: public; Owner: postgres
---
-
-ALTER TABLE ONLY public.partner_config
-    ADD CONSTRAINT partner_config_valid_from_company_fund_partner_key UNIQUE (valid_from, company, fund, partner);
-
-
---
 -- Name: partner_fund partner_fund_pkey; Type: CONSTRAINT; Schema: public; Owner: postgres
 --
 
@@ -175,6 +167,14 @@ ALTER TABLE ONLY public.shares_documents
 
 ALTER TABLE ONLY public.shares_status
     ADD CONSTRAINT shares_status_pkey PRIMARY KEY (status);
+
+
+--
+-- Name: partner_config unique_config; Type: CONSTRAINT; Schema: public; Owner: postgres
+--
+
+ALTER TABLE ONLY public.partner_config
+    ADD CONSTRAINT unique_config UNIQUE (valid_from, company, fund, partner);
 
 
 --

@@ -3,10 +3,114 @@
 #   sqlc v1.29.0
 # source: queries.sql
 import datetime
-from typing import Any, AsyncIterator, Iterator
+import pydantic
+from typing import Any, AsyncIterator, Iterator, Optional
 
 import sqlalchemy
 import sqlalchemy.ext.asyncio
+
+
+FETCH_CUBE_CONFIG = """-- name: fetch_cube_config \\:many
+
+
+SELECT DISTINCT
+    FIRST_VALUE(COMPANY) OVER W AS COMPANY,
+    FIRST_VALUE(FUND) OVER W AS FUND,
+    FIRST_VALUE(PARTNER) OVER W AS PARTNER,
+    FIRST_VALUE(SHARE_RATIO) OVER W AS SHARE_RATIO
+FROM PARTNER_CONFIG
+WHERE 1=1
+    AND VALID_FROM <= COALESCE(:p1, NOW())
+    AND FUND=COALESCE(:p2, FUND)
+    AND PARTNER=COALESCE(:p3, PARTNER)
+WINDOW W AS (
+    PARTITION BY (
+        COMPANY,
+        FUND,
+        PARTNER
+    )
+    ORDER BY VALID_FROM DESC
+)
+"""
+
+
+class FetchCubeConfigRow(pydantic.BaseModel):
+    company: Any
+    fund: Any
+    partner: Any
+    share_ratio: Any
+
+
+FETCH_CUBE_DOCUMENTS = """-- name: fetch_cube_documents \\:many
+SELECT
+    PAYLOAD
+FROM SHARES_DOCUMENTS
+WHERE 1=1
+    AND MOMENT=:p1
+    AND FUND=COALESCE(:p2, FUND)
+    AND PARTNER=COALESCE(:p3, PARTNER)
+    AND STATUS=COALESCE(:p4, STATUS)
+ORDER BY
+    CASE STATUS
+        WHEN 'Updated' THEN 10
+        WHEN 'Sent' THEN 20
+        ELSE 30
+    END,
+    FUND,
+    PARTNER,
+    STATUS
+"""
+
+
+INSERT_FUND_COMPANY = """-- name: insert_fund_company \\:execresult
+INSERT INTO FUND_COMPANY (FUND, COMPANY)
+VALUES
+    (:p1, :p2)
+ON CONFLICT DO NOTHING
+"""
+
+
+INSERT_PARTNER_CONFIG = """-- name: insert_partner_config \\:execresult
+INSERT INTO PARTNER_CONFIG(
+    VALID_FROM,
+    COMPANY,
+    FUND,
+    PARTNER,
+    SHARE_RATIO
+)
+VALUES
+(
+    :p1,
+    :p2,
+    :p3,
+    :p4,
+    :p5
+)
+ON CONFLICT (VALID_FROM, COMPANY, FUND, PARTNER) DO
+UPDATE SET
+    SHARE_RATIO=:p5
+WHERE 1=1
+    AND PARTNER_CONFIG.VALID_FROM=:p1
+    AND PARTNER_CONFIG.COMPANY=:p2
+    AND PARTNER_CONFIG.FUND=:p3
+    AND PARTNER_CONFIG.PARTNER=:p4
+"""
+
+
+class InsertPartnerConfigParams(pydantic.BaseModel):
+    valid_from: datetime.date
+    company: str
+    fund: str
+    partner: str
+    share_ratio: float
+
+
+INSERT_PARTNER_FUND = """-- name: insert_partner_fund \\:exec
+INSERT INTO PARTNER_FUND (PARTNER, FUND)
+VALUES
+    (:p1, :p2)
+ON CONFLICT DO NOTHING
+"""
 
 
 LATEST_DOCUMENT = """-- name: latest_document \\:many
@@ -25,27 +129,59 @@ WHERE 1=1
     AND MOMENT=:p1
     AND FUND=COALESCE(:p2, FUND)
     AND PARTNER=COALESCE(:p3, PARTNER)
-ORDER BY
-    CASE STATUS
-        WHEN 'Updated' THEN 10
-        WHEN 'Sent' THEN 20
-        ELSE 30
-    END
 """
 
 
-UPDATE_SHARES = """-- name: update_shares \\:execresult
+PING = """-- name: ping \\:one
+
+SELECT 1
+"""
+
+
+TRUNCATE_DOCUMENTS = """-- name: truncate_documents \\:exec
+TRUNCATE TABLE SHARES_DOCUMENTS
+"""
+
+
+UPDATE_SHARES = """-- name: update_shares \\:one
 INSERT INTO SHARES_DOCUMENTS
-    (MOMENT, FUND, PARTNER, PAYLOAD)
-VALUES
-    (:p1, :p2, :p3, :p4)
-ON CONFLICT DO UPDATE
-SET
-    PAYLOAD=:p4
+    (MOMENT, FUND, PARTNER, STATUS, PAYLOAD)
+SELECT
+    SRC.MOMENT,
+    FUND,
+    PARTNER,
+    'Updated' as STATUS,
+    :p1 AS DOCUMENT
+FROM (
+    SELECT
+        MOMENT,
+        FUND,
+        PARTNER,
+        STATUS
+    FROM SHARES_DOCUMENTS _SD
+    WHERE 1=1
+        AND _SD.MOMENT= :p2
+        AND _SD.FUND=:p3
+        AND _SD.PARTNER=:p4
+        -- REFUSE TO UPDATE IF STATUS NOT IN BLANK/UPDATE.
+        -- WILL TRIGGER CONFLICT IF ON UPDATE
+        AND STATUS = 'Update'
+    UNION ALL
+    SELECT
+        :p2 AS MOMENT,
+        :p3 AS FUND,
+        :p4 AS PARTNER,
+        'Blank' AS STATUS
+) AS SRC
+ON CONFLICT (MOMENT, FUND, PARTNER, STATUS) DO
+UPDATE SET
+    PAYLOAD=:p1
 WHERE 1=1
-    AND MOMENT=:p1
-    AND FUND=:p2
-    AND PARTNER=:p3
+    AND SHARES_DOCUMENTS.MOMENT=:p2
+    AND SHARES_DOCUMENTS.FUND=:p3
+    AND SHARES_DOCUMENTS.PARTNER=:p4
+RETURNING
+    ID_
 """
 
 
@@ -53,8 +189,72 @@ class Querier:
     def __init__(self, conn: sqlalchemy.engine.Connection):
         self._conn = conn
 
+    def fetch_cube_config(
+        self,
+        *,
+        now: Optional[datetime.date],
+        fund: Optional[str],
+        partner: Optional[str],
+    ) -> Iterator[FetchCubeConfigRow]:
+        result = self._conn.execute(
+            sqlalchemy.text(FETCH_CUBE_CONFIG), {"p1": now, "p2": fund, "p3": partner}
+        )
+        for row in result:
+            yield FetchCubeConfigRow(
+                company=row[0],
+                fund=row[1],
+                partner=row[2],
+                share_ratio=row[3],
+            )
+
+    def fetch_cube_documents(
+        self,
+        *,
+        moment: datetime.date,
+        fund: Optional[str],
+        partner: Optional[str],
+        status: Optional[str],
+    ) -> Iterator[Any]:
+        result = self._conn.execute(
+            sqlalchemy.text(FETCH_CUBE_DOCUMENTS),
+            {
+                "p1": moment,
+                "p2": fund,
+                "p3": partner,
+                "p4": status,
+            },
+        )
+        for row in result:
+            yield row[0]
+
+    def insert_fund_company(
+        self, *, fund: str, company: str
+    ) -> sqlalchemy.engine.Result:
+        return self._conn.execute(
+            sqlalchemy.text(INSERT_FUND_COMPANY), {"p1": fund, "p2": company}
+        )
+
+    def insert_partner_config(
+        self, arg: InsertPartnerConfigParams
+    ) -> sqlalchemy.engine.Result:
+        return self._conn.execute(
+            sqlalchemy.text(INSERT_PARTNER_CONFIG),
+            {
+                "p1": arg.valid_from,
+                "p2": arg.company,
+                "p3": arg.fund,
+                "p4": arg.partner,
+                "p5": arg.share_ratio,
+            },
+        )
+
+    def insert_partner_fund(self, *, partner: str, fund: str) -> None:
+        self._conn.execute(
+            sqlalchemy.text(INSERT_PARTNER_FUND), {"p1": partner, "p2": fund}
+        )
+
     def latest_document(
-        self, *, moment: datetime.date, fund: str, partner: str
+        self, *, moment: datetime.date, fund: Optional[str], partner: Optional[str]
     ) -> Iterator[Any]:
         result = self._conn.execute(
             sqlalchemy.text(LATEST_DOCUMENT), {"p1": moment, "p2": fund, "p3": partner}
@@ -62,26 +262,102 @@ class Querier:
         for row in result:
             yield row[0]
 
+    def ping(self) -> Optional[int]:
+        row = self._conn.execute(sqlalchemy.text(PING)).first()
+        if row is None:
+            return None
+        return row[0]
+
+    def truncate_documents(self) -> None:
+        self._conn.execute(sqlalchemy.text(TRUNCATE_DOCUMENTS))
+
     def update_shares(
-        self, *, moment: datetime.date, fund: str, partner: str, payload: Any
-    ) -> sqlalchemy.engine.Result:
-        return self._conn.execute(
+        self, *, document: Any, moment: datetime.date, fund: str, partner: str
+    ) -> Optional[int]:
+        row = self._conn.execute(
             sqlalchemy.text(UPDATE_SHARES),
             {
-                "p1": moment,
-                "p2": fund,
-                "p3": partner,
-                "p4": payload,
+                "p1": document,
+                "p2": moment,
+                "p3": fund,
+                "p4": partner,
             },
-        )
+        ).first()
+        if row is None:
+            return None
+        return row[0]
 
 
 class AsyncQuerier:
     def __init__(self, conn: sqlalchemy.ext.asyncio.AsyncConnection):
         self._conn = conn
 
+    async def fetch_cube_config(
+        self,
+        *,
+        now: Optional[datetime.date],
+        fund: Optional[str],
+        partner: Optional[str],
+    ) -> AsyncIterator[FetchCubeConfigRow]:
+        result = await self._conn.stream(
+            sqlalchemy.text(FETCH_CUBE_CONFIG), {"p1": now, "p2": fund, "p3": partner}
+        )
+        async for row in result:
+            yield FetchCubeConfigRow(
+                company=row[0],
+                fund=row[1],
+                partner=row[2],
+                share_ratio=row[3],
+            )
+
+    async def fetch_cube_documents(
+        self,
+        *,
+        moment: datetime.date,
+        fund: Optional[str],
+        partner: Optional[str],
+        status: Optional[str],
+    ) -> AsyncIterator[Any]:
+        result = await self._conn.stream(
+            sqlalchemy.text(FETCH_CUBE_DOCUMENTS),
+            {
+                "p1": moment,
+                "p2": fund,
+                "p3": partner,
+                "p4": status,
+            },
+        )
+        async for row in result:
+            yield row[0]
+
+    async def insert_fund_company(
+        self, *, fund: str, company: str
+    ) -> sqlalchemy.engine.Result:
+        return await self._conn.execute(
+            sqlalchemy.text(INSERT_FUND_COMPANY), {"p1": fund, "p2": company}
+        )
+
+    async def insert_partner_config(
+        self, arg: InsertPartnerConfigParams
+    ) -> sqlalchemy.engine.Result:
+        return await self._conn.execute(
+            sqlalchemy.text(INSERT_PARTNER_CONFIG),
+            {
+                "p1": arg.valid_from,
+                "p2": arg.company,
+                "p3": arg.fund,
+                "p4": arg.partner,
+                "p5": arg.share_ratio,
+            },
+        )
+
+    async def insert_partner_fund(self, *, partner: str, fund: str) -> None:
+        await self._conn.execute(
+            sqlalchemy.text(INSERT_PARTNER_FUND), {"p1": partner, "p2": fund}
+        )
+
     async def latest_document(
-        self, *, moment: datetime.date, fund: str, partner: str
+        self, *, moment: datetime.date, fund: Optional[str], partner: Optional[str]
     ) -> AsyncIterator[Any]:
         result = await self._conn.stream(
             sqlalchemy.text(LATEST_DOCUMENT), {"p1": moment, "p2": fund, "p3": partner}
@@ -89,15 +365,29 @@ class AsyncQuerier:
         async for row in result:
             yield row[0]
 
+    async def ping(self) -> Optional[int]:
+        row = (await self._conn.execute(sqlalchemy.text(PING))).first()
+        if row is None:
+            return None
+        return row[0]
+
+    async def truncate_documents(self) -> None:
+        await self._conn.execute(sqlalchemy.text(TRUNCATE_DOCUMENTS))
+
     async def update_shares(
-        self, *, moment: datetime.date, fund: str, partner: str, payload: Any
-    ) -> sqlalchemy.engine.Result:
-        return await self._conn.execute(
-            sqlalchemy.text(UPDATE_SHARES),
-            {
-                "p1": moment,
-                "p2": fund,
-                "p3": partner,
-                "p4": payload,
-            },
-        )
+        self, *, document: Any, moment: datetime.date, fund: str, partner: str
+    ) -> Optional[int]:
+        row = (
+            await self._conn.execute(
+                sqlalchemy.text(UPDATE_SHARES),
+                {
+                    "p1": document,
+                    "p2": moment,
+                    "p3": fund,
+                    "p4": partner,
+                },
+            )
+        ).first()
+        if row is None:
+            return None
+        return row[0]

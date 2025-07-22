@@ -13,7 +13,7 @@ sql:
       - out: src/sqlc_db/
         plugin: py
         options:
-          package: sqlc_db
+          package: src.sqlc_db
           emit_sync_querier: true
           emit_async_querier: true
           emit_pydantic_models: true
