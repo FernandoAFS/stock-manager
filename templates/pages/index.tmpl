@@ -1,6 +1,6 @@
 {%- extends "layouts/base.tmpl" %}
-{%- import "components/table.tmpl" as table %}
-{%- import "components/header.tmpl" as header %}
+{%- import "macros/table.tmpl" as table %}
+{%- import "macros/header.tmpl" as header %}
 {%- import "layouts/container.tmpl" as container %}
 
 {% block header -%}
@@ -9,6 +9,12 @@
 
 {% block content -%}
     {% call container.default_container() %}
-        {{table.stock_table()}}
+        {{table.stock_table_read(
+            pooling_frequency=pooling_frequency,
+            partners=partners,
+            companies=companies,
+            funds=funds,
+            stocks_table=stocks_table,
+        )}}
     {% endcall %}
 {%- endblock %}

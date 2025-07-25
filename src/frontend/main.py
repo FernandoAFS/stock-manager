@@ -1,3 +1,4 @@
+from typing import Sequence, Mapping
 from dataclasses import dataclass
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
@@ -17,17 +18,25 @@ class PagesRender:
 
     env: Environment
 
-    def render_env(self, **kwargs) -> dict:
-        env = {
-            "title": "Default Title",
-            **kwargs,
-        }
-        return env
-
-    def index(self) -> str:
+    def index(
+        self,
+        pooling_frequency: str,
+        partners: Sequence[str],
+        funds: Sequence[str],
+        companies: Sequence[str],
+        stocks_table: Mapping[tuple[str, str], float],
+    ) -> str:
+        "Render index page"
         template = self.env.get_template("pages/index.tmpl")
         return template.render(
-            **self.render_env(title="Index title"),
+            {
+                "title": "Stock manager",
+                "pooling_frequency": pooling_frequency,
+                "partners": partners,
+                "funds": funds,
+                "companies": companies,
+                "stocks_table": stocks_table,
+            }
         )
 
 
@@ -39,10 +48,46 @@ class ComponentsRender:
 
     env: Environment
 
-    "Useful to test components when called from outside a HTMX context"
-    include_base_layout: bool = False
+    def pooling_form(
+        self,
+        pooling_frequency: str,
+        partners: Sequence[str],
+        funds: Sequence[str],
+        companies: Sequence[str],
+        stocks_table: Mapping[tuple[str, str], float],
+    ) -> str:
+        """
+        Generate table. Includes pooling request.
+        """
+        template = self.env.get_template("components/table_pooling.tmpl")
+        env = {
+            "partners": partners,
+            "funds": funds,
+            "companies": companies,
+            "stocks_table": stocks_table,
+            "pooling_frequency": pooling_frequency,
+        }
+        return template.render(env)
 
-    ...
+    def editing_form(
+        self,
+        partners: Sequence[str],
+        funds: Sequence[str],
+        companies: Sequence[str],
+        stocks_table: Mapping[tuple[str, str], float],
+        if_match: str | None = None,
+    ) -> str:
+        template = self.env.get_template("components/table_edit.tmpl")
+        env = {
+            "partners": partners,
+            "funds": funds,
+            "companies": companies,
+            "stocks_table": stocks_table,
+        }
+        if if_match is not None:
+            env["if_match"] = if_match
+
+        return template.render(env)
 
 
 def pages_factory() -> PagesRender:
@@ -50,6 +95,6 @@ def pages_factory() -> PagesRender:
     return PagesRender(env=env)
 
 
-def components_factory(include_layout: bool) -> ComponentsRender:
+def components_factory() -> ComponentsRender:
     env = default_environment_factory()
-    return ComponentsRender(env=env, include_base_layout=include_layout)
+    return ComponentsRender(env=env)

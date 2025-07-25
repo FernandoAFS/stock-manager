@@ -1,0 +1,9 @@
+{% macro htmx_pooling(uri, frequency) -%}
+<div
+    hx-get="{{uri}}"
+    hx-trigger="every {{frequency}}"
+    hx-swap="outerHTML"
+>
+    {{caller()}}
+</div>
+{%- endmacro %}

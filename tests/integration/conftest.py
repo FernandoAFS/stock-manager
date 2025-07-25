@@ -90,8 +90,6 @@ async def default_test_connection(
     Provide querier, setup default test data and truncate documents after finishing.
     """
 
-    # NOTE: THIS IS TOTALLY PROVISIONAL FOR THE TIME BEING.
-
     async with default_pg_engine.connect() as connection:
         querier = AsyncQuerier(connection)
 
