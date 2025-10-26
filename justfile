@@ -1,12 +1,17 @@
+set dotenv-load
 
-# DRY TO INCLUDE PROFILES ...
 CONTAINER_CMD := "podman"
 COMPOSE_CMD := "podman compose"
 PYTEST_CMD := "uv run python -m pytest -vvs --full-trace"
 PG_CONTAINER_NAME := "stock_accounting_postgres_1"
 
-# USED FOR INTEGRATION TESTING
-export DB_TEST_CONN := "postgresql+asyncpg://postgres:postgres@localhost:5432/postgres"
+dev:
+    uv run uvicorn --reload --reload-dir src src.api.main:app
+
+integration-test \
+    $DB_TEST_CONN="postgresql+asyncpg://postgres:postgres@localhost:5432/postgres"\
+    : compose-up
+    {{PYTEST_CMD}} tests/integration_test
 
 sqlc-gen: gen-schema
 	sqlc generate
@@ -14,11 +19,8 @@ sqlc-gen: gen-schema
 gen-schema: compose-up
 	{{COMPOSE_CMD}} exec postgres sh -c 'pg_dump --schema-only --username=postgres postgres' > sqlc_in/schema.sql
 
-integration-test: compose-up
-    {{PYTEST_CMD}} tests/integration
-
 truncate-db: compose-up
-    {{COMPOSE_CMD}} exec postgres sh -c 'echo "TRUNCATE TABLE TASKS; TRUNCATE TABLE PRE_SUBMIT_TASK;" | psql -U postgres -d postgres'
+    {{COMPOSE_CMD}} exec postgres sh -c 'echo "TRUNCATE TABLE SHARES_DOCUMENTS;" | psql -U postgres -d postgres'
 
 compose-up:
     {{COMPOSE_CMD}} down

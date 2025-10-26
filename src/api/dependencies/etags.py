@@ -8,6 +8,7 @@ from fastapi import Header, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 
 
+# TODO: MOVE TO UTIL
 def html_to_etag(body: bytes) -> str:
     """
     Calculate etag using hash on a string
@@ -47,6 +48,7 @@ def if_modified_response(
 IfModifiedResponse = Annotated[ResponseWrapper, Depends(if_modified_response)]
 
 
+# TODO: MOVE TO UTIL
 def calc_obj_etag(shares_table: object) -> str:
     "Calc etag of any object by pickling it"
     shares_pickle = pickle.dumps(shares_table)
@@ -59,9 +61,9 @@ def check_mid_air_collision(
     "Use if_match header to detect potential mid air collision"
 
     if recieved_etag is None:
-        # TODO: MOVE TO LOGGER
-        print("No 'if_match' header. Skipping mid-air-collision checking")
-        return
+        return HTTPException(
+            status_code=428, detail="If-Match header required but not present"
+        )
 
     if recieved_etag == calc_etag:
         return

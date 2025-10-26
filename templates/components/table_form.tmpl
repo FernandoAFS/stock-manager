@@ -1,0 +1,11 @@
+{%- import "macros/table.tmpl" as table %}
+{%- import "layouts/htmx_pooling.tmpl" as pooling %}
+
+{{table.stock_table_read(
+    pooling_uri=pooling_request_uri,
+    pooling_frequency=pooling_frequency,
+    partners=partners,
+    companies=companies,
+    funds=funds,
+    stocks_table=stocks_table,
+)}}

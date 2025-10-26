@@ -1,12 +1,16 @@
+import asyncio
+import random
+from datetime import date, timedelta
+
 import pytest
 import pytest_asyncio
-import random
-import asyncio
-from datetime import date
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
-from src.sqlc_db.queries import AsyncQuerier, InsertPartnerConfigParams
 from src.services.db.postgres_repo import PostgresSharesRepo
+from src.sqlc_db.queries import AsyncQuerier, InsertPartnerConfigParams
+from src.api.main import app
+from httpx import ASGITransport, AsyncClient
+
 
 random.seed(10)
 
@@ -114,7 +118,7 @@ async def default_test_connection(
                 querier.insert_partner_config(
                     arg=InsertPartnerConfigParams.model_validate(
                         {
-                            "valid_from": default_moment,
+                            "valid_from": default_moment - timedelta(days=1),
                             "company": company,
                             "fund": fund,
                             "partner": partner,
@@ -138,3 +142,11 @@ async def default_repo(default_test_connection):
     Wapper around querier for repo.
     """
     return PostgresSharesRepo(default_test_connection)
+
+
+@pytest_asyncio.fixture(scope="session")  # type: ignore
+async def test_client():
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as ac:
+        yield ac

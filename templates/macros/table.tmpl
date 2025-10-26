@@ -37,8 +37,8 @@
                         type="text"
                         id="first_name"
                         class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-12 p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-blue-500 dark:focus:border-blue-500"
-                        placeholder="{{stocks_table[(fund, stock, 'Total')]}}"
-                        value="{{stocks_table[(fund, stock, 'Total')]}}"
+                        placeholder="{{(stocks_table[(fund, stock, 'Total')])| round(2)}}"
+                        value="{{(stocks_table[(fund, stock, 'Total')]) | round(2)}}"
                         name="{{fund}}_{{stock}}"
                         {% if disabled %}
                             disabled
@@ -47,7 +47,7 @@
                 </td>
                     {% for partner in partners %}
                     <td class="px-6 py-4">
-                        {{stocks_table[(fund, stock, partner)]}}
+                        {{(stocks_table[(fund, stock, partner)])  | round(2)}}
                     </td>
                     {% endfor %}
                 {% endfor %}
