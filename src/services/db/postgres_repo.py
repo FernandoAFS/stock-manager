@@ -122,15 +122,11 @@ class PostgresSharesRepo:
         """
 
         async with querier_context_factory(self.conn) as querier:
-            try:
-                payloads_dict = await async_list(
-                    querier.fetch_cube_documents(
-                        moment=moment, fund=fund, partner=partner, status=status
-                    )
+            payloads_dict = await async_list(
+                querier.fetch_cube_documents(
+                    moment=moment, fund=fund, partner=partner, status=status
                 )
-            except:
-                breakpoint()
-                raise
+            )
             payloads_models = [
                 SharesDocument.model_validate(
                     {
